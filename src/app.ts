@@ -2,9 +2,11 @@
 import express, { type Application } from "express";
 import cors from "cors";
 import globalErrorHandler from "./middleware/globalErrorHandler.js";
+import wasteCategoryRoutes from "./routes/waste-category.routes.js";
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./lib/auth.js";
 import verifyToken from "./middleware/verifyToken.js";
+import adminWasteCategoryRoutes from "./routes/admin-waste-category.routes.js";
 import adminOperatorRoutes from "./routes/admin-operator.routes.js";
 import operatorRoutes from "./routes/operator.routes.js";
 import meRoutes from "./routes/me.routes.js";
@@ -40,8 +42,14 @@ app.use(
     })
 );
 
+// Public waste category routes
+app.use("/api/categories", wasteCategoryRoutes);
+
 // Protected Operator routes (dashboard + request foundation)
 app.use("/api/operator", operatorRoutes);
+
+// Protected Admin waste category routes
+app.use("/api/admin/categories", adminWasteCategoryRoutes);
 
 // Protected Admin operator management routes
 app.use("/api/admin/operators", adminOperatorRoutes);
