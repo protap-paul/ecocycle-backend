@@ -2,20 +2,36 @@
   "name": "backend",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "dist/server.js",
   "scripts": {
-  "dev": "tsx watch src/server.ts",
-  "build": "tsc",
-  "start": "node dist/server.js",
-  "typecheck": "tsc --noEmit"
-},
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/payment-unit.test.ts tests/payment-callback-controller.test.ts tests/recycling-unit.test.ts tests/ai-unit.test.ts tests/ai-rate-limit.test.ts tests/upload-unit.test.ts",
+    "test:payment:db": "tsx --test tests/payment-db.test.ts && tsx --test tests/payment-callback-db.test.ts && tsx --test tests/payment-confirmation-db.test.ts && tsx --test tests/payment-history-db.test.ts",
+    "test:recycling:db": "tsx --test tests/recycling-db.test.ts",
+    "test:collection:db": "tsx --test tests/collection-workflow-db.test.ts",
+    "test:upload:db": "tsx --test tests/upload-db.test.ts",
+    "test:admin:protection:db": "tsx --test tests/profile-admin-protection-db.test.ts",
+    "test:recycling:visibility:db": "tsx --test tests/recycling-visibility-db.test.ts",
+    "test:recycling:dashboard:db": "tsx --test tests/dashboard-recycling-db.test.ts",
+    "test:recycling:center:db": "tsx --test tests/recycling-center-db.test.ts",
+    "test:analytics:db": "tsx --test tests/analytics-db.test.ts",
+    "seed:categories": "tsx src/scripts/seed-waste-categories.ts",
+    "seed:admin": "tsx src/scripts/seed-admin.ts"
+  },
   "keywords": [],
   "type": "module",
   "dependencies": {
+    "@better-auth/mongo-adapter": "^1.7.31",
+    "better-auth": "^1.7.31",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
-    "mongoose": "^9.13.6"
+    "mongodb": "^7.10.1",
+    "mongoose": "^9.13.6",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
@@ -23,5 +39,8 @@
     "@types/node": "^26.6.12",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
   }
 }

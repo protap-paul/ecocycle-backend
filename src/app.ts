@@ -2,19 +2,49 @@
 import express, { type Application } from "express";
 import cors from "cors";
 import globalErrorHandler from "./middleware/globalErrorHandler.js";
+import { toNodeHandler } from "better-auth/node";
+import { auth } from "./lib/auth.js";
+import verifyToken from "./middleware/verifyToken.js";
+import adminOperatorRoutes from "./routes/admin-operator.routes.js";
+import operatorRoutes from "./routes/operator.routes.js";
+import meRoutes from "./routes/me.routes.js";
 
 const app: Application = express();
+
+const CLIENT_URL =
+    process.env.CLIENT_URL || "http://localhost:3000";
+
+// Hide Express technology information
+app.disable("x-powered-by");
 
 // Global middlewares
 app.use(
     cors({
-        origin: process.env.CLIENT_URL || "http://localhost:3000",
+        origin: CLIENT_URL,
         credentials: true,
     })
 );
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Better Auth handler
+// Must be registered before body-parsing middleware
+app.all("/api/auth/*splat", toNodeHandler(auth));
+
+// Parse incoming request bodies with size limits
+app.use(express.json({ limit: "1mb" }));
+
+app.use(
+    express.urlencoded({
+        extended: false,
+        limit: "10kb",
+        parameterLimit: 100,
+    })
+);
+
+// Protected Operator routes (dashboard + request foundation)
+app.use("/api/operator", operatorRoutes);
+
+// Protected Admin operator management routes
+app.use("/api/admin/operators", adminOperatorRoutes);
 
 // Health check route
 app.get("/api/health", (_req, res) => {
@@ -24,7 +54,19 @@ app.get("/api/health", (_req, res) => {
     });
 });
 
-// Global error handler (must be after routes)
+// Authentication verification route
+app.get("/api/me", verifyToken, (req, res) => {
+    res.status(200).json({
+        success: true,
+        message: "Authentication verified successfully.",
+        user: req.user,
+    });
+});
+
+// Authenticated user account routes
+app.use("/api/me", meRoutes);
+
+// Global error handler must remain after all routes
 app.use(globalErrorHandler);
 
 export default app;
