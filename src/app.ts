@@ -9,6 +9,7 @@ import verifyToken from "./middleware/verifyToken.js";
 import adminWasteCategoryRoutes from "./routes/admin-waste-category.routes.js";
 import adminOperatorRoutes from "./routes/admin-operator.routes.js";
 import adminServiceAreaRoutes from "./routes/admin-service-area.routes.js";
+import adminRecyclingCenterRoutes from "./routes/admin-recycling-center.routes.js";
 import serviceAreaRoutes from "./routes/service-area.routes.js";
 import adminCollectionRequestRoutes from "./routes/admin-collection-request.routes.js";
 import collectionRequestRoutes from "./routes/collection-request.routes.js";
@@ -75,6 +76,9 @@ app.use("/api/admin/operators", adminOperatorRoutes);
 
 // Protected Admin service area management routes
 app.use("/api/admin/areas", adminServiceAreaRoutes);
+
+// Protected Admin recycling center management routes
+app.use("/api/admin/recycling-centers", adminRecyclingCenterRoutes);
 
 // Protected Admin collection request routes
 app.use("/api/admin/requests", adminCollectionRequestRoutes);
