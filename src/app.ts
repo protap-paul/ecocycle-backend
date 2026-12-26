@@ -13,6 +13,7 @@ import adminRecyclingCenterRoutes from "./routes/admin-recycling-center.routes.j
 import serviceAreaRoutes from "./routes/service-area.routes.js";
 import adminCollectionRequestRoutes from "./routes/admin-collection-request.routes.js";
 import adminDashboardRoutes from "./routes/admin-dashboard.routes.js";
+import adminSearchRoutes from "./routes/admin-search.routes.js";
 import aiRoutes from "./routes/ai.routes.js";
 import collectionRequestRoutes from "./routes/collection-request.routes.js";
 import paymentCallbackRoutes from "./routes/payment-callback.routes.js";
@@ -91,6 +92,9 @@ app.use("/api/admin/requests", adminCollectionRequestRoutes);
 
 // Protected Admin dashboard statistics and charts
 app.use("/api/admin/dashboard", adminDashboardRoutes);
+
+// Protected global Admin search across Admin resources
+app.use("/api/admin/search", adminSearchRoutes);
 
 // Health check route
 app.get("/api/health", (_req, res) => {
