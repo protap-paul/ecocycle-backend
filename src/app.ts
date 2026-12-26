@@ -18,6 +18,7 @@ import paymentCallbackRoutes from "./routes/payment-callback.routes.js";
 import paymentRoutes from "./routes/payment.routes.js";
 import operatorRoutes from "./routes/operator.routes.js";
 import meRoutes from "./routes/me.routes.js";
+import notificationRoutes from "./routes/notification.routes.js";
 
 const app: Application = express();
 
@@ -106,6 +107,9 @@ app.get("/api/me", verifyToken, (req, res) => {
 
 // Authenticated user account routes
 app.use("/api/me", meRoutes);
+
+// Authenticated in-app notifications (own notifications only)
+app.use("/api/notifications", notificationRoutes);
 
 // Global error handler must remain after all routes
 app.use(globalErrorHandler);
