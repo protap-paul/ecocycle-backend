@@ -13,6 +13,7 @@ import adminRecyclingCenterRoutes from "./routes/admin-recycling-center.routes.j
 import serviceAreaRoutes from "./routes/service-area.routes.js";
 import adminCollectionRequestRoutes from "./routes/admin-collection-request.routes.js";
 import adminDashboardRoutes from "./routes/admin-dashboard.routes.js";
+import aiRoutes from "./routes/ai.routes.js";
 import collectionRequestRoutes from "./routes/collection-request.routes.js";
 import paymentCallbackRoutes from "./routes/payment-callback.routes.js";
 import paymentRoutes from "./routes/payment.routes.js";
@@ -56,6 +57,9 @@ app.use("/api/categories", wasteCategoryRoutes);
 
 // Public active service area routes
 app.use("/api/areas", serviceAreaRoutes);
+
+// Public AI Waste Management Assistant (no database access)
+app.use("/api/ai", aiRoutes);
 
 // Customer collection request creation
 app.use("/api/requests", collectionRequestRoutes);
