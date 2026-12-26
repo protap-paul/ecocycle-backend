@@ -15,6 +15,7 @@ import adminCollectionRequestRoutes from "./routes/admin-collection-request.rout
 import adminDashboardRoutes from "./routes/admin-dashboard.routes.js";
 import adminSearchRoutes from "./routes/admin-search.routes.js";
 import aiRoutes from "./routes/ai.routes.js";
+import uploadRoutes from "./routes/upload.routes.js";
 import collectionRequestRoutes from "./routes/collection-request.routes.js";
 import paymentCallbackRoutes from "./routes/payment-callback.routes.js";
 import paymentRoutes from "./routes/payment.routes.js";
@@ -61,6 +62,9 @@ app.use("/api/areas", serviceAreaRoutes);
 
 // Public AI Waste Management Assistant (no database access)
 app.use("/api/ai", aiRoutes);
+
+// Authenticated image uploads (Cloudinary)
+app.use("/api/uploads", uploadRoutes);
 
 // Customer collection request creation
 app.use("/api/requests", collectionRequestRoutes);
