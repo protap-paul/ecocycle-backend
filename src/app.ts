@@ -12,6 +12,8 @@ import adminServiceAreaRoutes from "./routes/admin-service-area.routes.js";
 import serviceAreaRoutes from "./routes/service-area.routes.js";
 import adminCollectionRequestRoutes from "./routes/admin-collection-request.routes.js";
 import collectionRequestRoutes from "./routes/collection-request.routes.js";
+import paymentCallbackRoutes from "./routes/payment-callback.routes.js";
+import paymentRoutes from "./routes/payment.routes.js";
 import operatorRoutes from "./routes/operator.routes.js";
 import meRoutes from "./routes/me.routes.js";
 
@@ -54,6 +56,13 @@ app.use("/api/areas", serviceAreaRoutes);
 
 // Customer collection request creation
 app.use("/api/requests", collectionRequestRoutes);
+
+// Public SSLCommerz callbacks. Must be mounted before the authenticated
+// payment router, which applies Customer JWT middleware to /api/payments.
+app.use("/api/payments/callback", paymentCallbackRoutes);
+
+// Customer payment initiation (identity always comes from the JWT)
+app.use("/api/payments", paymentRoutes);
 
 // Protected Operator routes (dashboard + request foundation)
 app.use("/api/operator", operatorRoutes);
