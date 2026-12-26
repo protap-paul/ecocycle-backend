@@ -10,6 +10,8 @@ import adminWasteCategoryRoutes from "./routes/admin-waste-category.routes.js";
 import adminOperatorRoutes from "./routes/admin-operator.routes.js";
 import adminServiceAreaRoutes from "./routes/admin-service-area.routes.js";
 import serviceAreaRoutes from "./routes/service-area.routes.js";
+import adminCollectionRequestRoutes from "./routes/admin-collection-request.routes.js";
+import collectionRequestRoutes from "./routes/collection-request.routes.js";
 import operatorRoutes from "./routes/operator.routes.js";
 import meRoutes from "./routes/me.routes.js";
 
@@ -50,6 +52,9 @@ app.use("/api/categories", wasteCategoryRoutes);
 // Public active service area routes
 app.use("/api/areas", serviceAreaRoutes);
 
+// Customer collection request creation
+app.use("/api/requests", collectionRequestRoutes);
+
 // Protected Operator routes (dashboard + request foundation)
 app.use("/api/operator", operatorRoutes);
 
@@ -61,6 +66,9 @@ app.use("/api/admin/operators", adminOperatorRoutes);
 
 // Protected Admin service area management routes
 app.use("/api/admin/areas", adminServiceAreaRoutes);
+
+// Protected Admin collection request routes
+app.use("/api/admin/requests", adminCollectionRequestRoutes);
 
 // Health check route
 app.get("/api/health", (_req, res) => {
