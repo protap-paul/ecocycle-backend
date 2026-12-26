@@ -8,6 +8,8 @@ import { auth } from "./lib/auth.js";
 import verifyToken from "./middleware/verifyToken.js";
 import adminWasteCategoryRoutes from "./routes/admin-waste-category.routes.js";
 import adminOperatorRoutes from "./routes/admin-operator.routes.js";
+import adminServiceAreaRoutes from "./routes/admin-service-area.routes.js";
+import serviceAreaRoutes from "./routes/service-area.routes.js";
 import operatorRoutes from "./routes/operator.routes.js";
 import meRoutes from "./routes/me.routes.js";
 
@@ -45,6 +47,9 @@ app.use(
 // Public waste category routes
 app.use("/api/categories", wasteCategoryRoutes);
 
+// Public active service area routes
+app.use("/api/areas", serviceAreaRoutes);
+
 // Protected Operator routes (dashboard + request foundation)
 app.use("/api/operator", operatorRoutes);
 
@@ -53,6 +58,9 @@ app.use("/api/admin/categories", adminWasteCategoryRoutes);
 
 // Protected Admin operator management routes
 app.use("/api/admin/operators", adminOperatorRoutes);
+
+// Protected Admin service area management routes
+app.use("/api/admin/areas", adminServiceAreaRoutes);
 
 // Health check route
 app.get("/api/health", (_req, res) => {
