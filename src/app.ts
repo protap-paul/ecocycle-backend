@@ -67,7 +67,7 @@ const paymentRateLimit = createInMemoryRateLimiter({
 
 // Ensure MongoDB connections are initialized in serverless environments
 app.use(async (req, _res, next) => {
-    if (req.path === "/api/health") {
+    if (req.path === "/" || req.path === "/api/health") {
         next();
         return;
     }
@@ -141,7 +141,14 @@ app.use("/api/admin/dashboard", adminDashboardRoutes);
 // Protected global Admin search across Admin resources
 app.use("/api/admin/search", adminSearchRoutes);
 
-// Health check route
+// Root and health check routes
+app.get("/", (_req, res) => {
+    res.status(200).json({
+        success: true,
+        message: "EcoCycle API is running!",
+    });
+});
+
 app.get("/api/health", (_req, res) => {
     res.status(200).json({
         success: true,
