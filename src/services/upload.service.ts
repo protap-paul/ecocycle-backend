@@ -1,11 +1,10 @@
-import { createHash } from "node:crypto";
-
 import { Types, type ClientSession } from "mongoose";
 
 import {
-    getCloudinaryConfig,
-    getCloudinaryUploadUrl,
-} from "../config/cloudinary.js";
+    getImgBbConfig,
+    getImgBbUploadUrl,
+    IMGBB_IMAGE_HOSTS,
+} from "../config/imgbb.js";
 
 import CollectionRequestModel from "../models/collection-request.model.js";
 import OperatorUserModel from "../models/operator-user.model.js";
@@ -22,8 +21,6 @@ import { sessionOptions } from "../utils/transaction.js";
 
 import type { UploadPurpose } from "../types/upload.js";
 import type { ValidatedImage } from "../utils/image-file.js";
-
-const UPLOAD_TIMEOUT_MS = 20_000;
 
 // Only safe display metadata leaves the backend.
 export interface UploadedImage {
@@ -171,21 +168,6 @@ export const consumeUploadedAsset = async (input: {
     }
 };
 
-// Cloudinary signs every non-file parameter, sorted alphabetically, with the
-// API secret appended. The secret never leaves this process.
-export const buildCloudinarySignature = (
-    params: Record<string, string>,
-    apiSecret: string
-): string =>
-    createHash("sha1")
-        .update(
-            `${Object.keys(params)
-                .sort()
-                .map((key) => `${key}=${params[key]}`)
-                .join("&")}${apiSecret}`
-        )
-        .digest("hex");
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -193,43 +175,57 @@ const isTimeoutError = (error: unknown): boolean =>
     error instanceof DOMException &&
     (error.name === "TimeoutError" || error.name === "AbortError");
 
-export const uploadImageToCloudinary = async (
+const parseDimension = (value: unknown): number | null => {
+    if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+        return value;
+    }
+
+    if (typeof value === "string" && /^\d+$/.test(value.trim())) {
+        const parsed = Number(value.trim());
+
+        return parsed > 0 ? parsed : null;
+    }
+
+    return null;
+};
+
+const parseFormat = (value: unknown): string | null =>
+    typeof value === "string" && value.trim() ? value.trim().toLowerCase() : null;
+
+/**
+ * Uploads one validated image to ImgBB using multipart/form-data.
+ * The API key stays on the backend in the request URL; only safe display
+ * metadata (never delete_url or credentials) is returned to callers.
+ */
+export const uploadImageToImgBb = async (
     input: { image: ValidatedImage; folder: string },
     fetchImpl: typeof fetch = fetch
 ): Promise<UploadedImage> => {
-    const config = getCloudinaryConfig();
-
-    const timestamp = String(Math.floor(Date.now() / 1000));
-
-    const signature = buildCloudinarySignature(
-        { folder: input.folder, timestamp },
-        config.apiSecret
-    );
+    const config = getImgBbConfig();
 
     const formData = new FormData();
+    const fileName = `${input.folder
+        .split("/")
+        .filter(Boolean)
+        .pop() || "image"}.${input.image.extension}`;
 
     formData.append(
-        "file",
-        `data:${input.image.mimeType};base64,${input.image.buffer.toString(
-            "base64"
-        )}`
+        "image",
+        new Blob([new Uint8Array(input.image.buffer)], {
+            type: input.image.mimeType,
+        }),
+        fileName
     );
-    formData.append("api_key", config.apiKey);
-    formData.append("timestamp", timestamp);
-    formData.append("folder", input.folder);
-    formData.append("signature", signature);
+    formData.append("name", fileName);
 
     let response: Response;
 
     try {
-        response = await fetchImpl(
-            getCloudinaryUploadUrl(config.cloudName),
-            {
-                method: "POST",
-                body: formData,
-                signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
-            }
-        );
+        response = await fetchImpl(getImgBbUploadUrl(config.apiKey), {
+            method: "POST",
+            body: formData,
+            signal: AbortSignal.timeout(config.timeoutMs),
+        });
     } catch (error) {
         if (isTimeoutError(error)) {
             throw new AppError(
@@ -252,10 +248,7 @@ export const uploadImageToCloudinary = async (
     }
 
     if (!response.ok) {
-        throw new AppError(
-            "Image upload failed. Please try again.",
-            502
-        );
+        throw new AppError("Image upload failed. Please try again.", 502);
     }
 
     let payload: unknown;
@@ -269,7 +262,14 @@ export const uploadImageToCloudinary = async (
         );
     }
 
-    if (!isRecord(payload) || typeof payload.secure_url !== "string") {
+    // ImgBB wraps successful results in { success: true, status: 200, data: {...} }.
+    // Errors use { status: 400, error: { code, message } } with success omitted.
+    if (
+        !isRecord(payload) ||
+        payload.success !== true ||
+        !isRecord(payload.data) ||
+        typeof payload.data.url !== "string"
+    ) {
         throw new AppError(
             "The image service returned an invalid response.",
             502
@@ -279,7 +279,7 @@ export const uploadImageToCloudinary = async (
     let url: URL;
 
     try {
-        url = new URL(payload.secure_url);
+        url = new URL(payload.data.url);
     } catch {
         throw new AppError(
             "The image service returned an invalid URL.",
@@ -287,11 +287,10 @@ export const uploadImageToCloudinary = async (
         );
     }
 
-    // Never trust an arbitrary URL returned by an external service.
+    // Strict HTTPS host allowlist: never render an arbitrary URL from a provider response.
     if (
         url.protocol !== "https:" ||
-        url.hostname !== "res.cloudinary.com" ||
-        !url.pathname.startsWith(`/${config.cloudName}/`)
+        !IMGBB_IMAGE_HOSTS.has(url.hostname.toLowerCase())
     ) {
         throw new AppError(
             "The image service returned an invalid URL.",
@@ -299,23 +298,22 @@ export const uploadImageToCloudinary = async (
         );
     }
 
+    const imageMetadata = isRecord(payload.data.image)
+        ? payload.data.image
+        : null;
+
     return {
         url: url.toString(),
-        width:
-            typeof payload.width === "number" ? payload.width : null,
-        height:
-            typeof payload.height === "number" ? payload.height : null,
-        format:
-            typeof payload.format === "string"
-                ? payload.format
-                : null,
+        width: parseDimension(payload.data.width),
+        height: parseDimension(payload.data.height),
+        format: parseFormat(imageMetadata?.extension),
     };
 };
 
 export const uploadCategoryImage = async (
     adminId: string,
     image: ValidatedImage,
-    uploader: ImageUploader = uploadImageToCloudinary,
+    uploader: ImageUploader = uploadImageToImgBb,
     recorder: UploadAssetRecorder = recordUploadedAsset
 ): Promise<UploadedImage> => {
     const ownerId = parseOwnerId(adminId);
@@ -333,7 +331,7 @@ export const uploadCategoryImage = async (
 export const uploadWasteImage = async (
     customerId: string,
     image: ValidatedImage,
-    uploader: ImageUploader = uploadImageToCloudinary,
+    uploader: ImageUploader = uploadImageToImgBb,
     recorder: UploadAssetRecorder = recordUploadedAsset
 ): Promise<UploadedImage> => {
     const ownerId = parseOwnerId(customerId);
@@ -352,7 +350,7 @@ export const uploadWasteImage = async (
 export const uploadCollectionProof = async (
     scope: OperatorRequestScope,
     image: ValidatedImage,
-    uploader: ImageUploader = uploadImageToCloudinary,
+    uploader: ImageUploader = uploadImageToImgBb,
     recorder: UploadAssetRecorder = recordUploadedAsset
 ): Promise<UploadedImage> => {
     const request = await CollectionRequestModel.findOne(
@@ -384,7 +382,7 @@ export const uploadCollectionProof = async (
 export const uploadProfileImage = async (
     userId: string,
     image: ValidatedImage,
-    uploader: ImageUploader = uploadImageToCloudinary,
+    uploader: ImageUploader = uploadImageToImgBb,
     recorder: UploadAssetRecorder = recordUploadedAsset
 ): Promise<UploadedImage> => {
     const userObjectId = parseOwnerId(userId);

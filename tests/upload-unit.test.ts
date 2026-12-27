@@ -12,21 +12,16 @@ import {
 } from "../src/utils/image-file.js";
 
 import {
-    buildCloudinarySignature,
     uploadCategoryImage,
-    uploadImageToCloudinary,
+    uploadImageToImgBb,
     uploadWasteImage,
     type ImageUploader,
     type RecordUploadedAssetInput,
 } from "../src/services/upload.service.js";
 
-const CLOUD_NAME = "test-cloud";
-const API_KEY = "test-key";
-const API_SECRET = "test-secret";
+const API_KEY = "test-imgbb-api-key";
 
-process.env.CLOUDINARY_CLOUD_NAME = CLOUD_NAME;
-process.env.CLOUDINARY_API_KEY = API_KEY;
-process.env.CLOUDINARY_API_SECRET = API_SECRET;
+process.env.IMGBB_API_KEY = API_KEY;
 
 const jpegBuffer = Buffer.from([
     0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46,
@@ -82,12 +77,29 @@ const expectAppError = (statusCode: number) => (error: unknown) => {
     return true;
 };
 
-const validCloudinaryResponse = {
-    secure_url: `https://res.cloudinary.com/${CLOUD_NAME}/image/upload/v1/sample.jpg`,
-    width: 640,
-    height: 480,
-    format: "jpg",
-    public_id: "ecocycle/categories/sample",
+const validImgBbResponse = {
+    data: {
+        id: "2ndCYJK",
+        title: "categories",
+        url_viewer: "https://ibb.co/2ndCYJK",
+        url: "https://i.ibb.co/w04Prt6/categories.jpg",
+        display_url: "https://i.ibb.co/98W13PY/categories.jpg",
+        width: "640",
+        height: "480",
+        size: "42",
+        time: "1552042565",
+        expiration: "0",
+        image: {
+            filename: "categories.jpg",
+            name: "categories",
+            mime: "image/jpeg",
+            extension: "jpg",
+            url: "https://i.ibb.co/w04Prt6/categories.jpg",
+        },
+        delete_url: "https://ibb.co/2ndCYJK/secret-delete-token",
+    },
+    success: true,
+    status: 200,
 };
 
 describe("image file validation", () => {
@@ -148,91 +160,71 @@ describe("image file validation", () => {
     });
 });
 
-describe("Cloudinary upload", () => {
+describe("ImgBB upload", () => {
     const image = validateImageBuffer(jpegBuffer, "image/jpeg");
 
-    it("builds a deterministic, order-independent signature", () => {
-        const first = buildCloudinarySignature(
-            { folder: "ecocycle/categories", timestamp: "123" },
-            API_SECRET
-        );
-        const second = buildCloudinarySignature(
-            { timestamp: "123", folder: "ecocycle/categories" },
-            API_SECRET
-        );
-
-        assert.equal(first, second);
-        assert.match(first, /^[0-9a-f]{40}$/);
-        assert.notEqual(
-            first,
-            buildCloudinarySignature(
-                { folder: "ecocycle/categories", timestamp: "123" },
-                "other-secret"
-            )
-        );
-    });
-
-    it("signs and sends the upload without exposing the secret", async () => {
+    it("uploads multipart/form-data to the official endpoint and normalizes the response", async () => {
         const { fetchImpl, calls } = createFetchStub(async () =>
-            jsonResponse(validCloudinaryResponse)
+            jsonResponse(validImgBbResponse)
         );
 
-        const result = await uploadImageToCloudinary(
+        const result = await uploadImageToImgBb(
             { image, folder: "ecocycle/categories" },
             fetchImpl
         );
 
         assert.deepEqual(result, {
-            url: validCloudinaryResponse.secure_url,
+            url: validImgBbResponse.data.url,
             width: 640,
             height: 480,
             format: "jpg",
         });
 
+        // Never expose the delete URL or API key to callers.
         assert.equal(
-            JSON.stringify(result).includes(API_SECRET),
+            JSON.stringify(result).includes("secret-delete-token"),
             false
         );
+        assert.equal(JSON.stringify(result).includes(API_KEY), false);
 
         const call = calls[0];
         assert.ok(call);
+        assert.equal(call.init?.method, "POST");
         assert.equal(
             call.url,
-            `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`
+            `https://api.imgbb.com/1/upload?key=${encodeURIComponent(API_KEY)}`
         );
 
         const form = call.init?.body as FormData;
-        const timestamp = String(form.get("timestamp"));
+        const file = form.get("image");
 
-        assert.equal(form.get("api_key"), API_KEY);
-        assert.equal(form.get("folder"), "ecocycle/categories");
+        assert.ok(file instanceof File);
+        assert.equal(file.type, "image/jpeg");
+        assert.equal(file.name, "categories.jpg");
         assert.equal(
-            form.get("signature"),
-            buildCloudinarySignature(
-                { folder: "ecocycle/categories", timestamp },
-                API_SECRET
-            )
+            Buffer.compare(Buffer.from(await file.arrayBuffer()), jpegBuffer),
+            0
         );
-        assert.equal(
-            String(form.get("file")).startsWith(
-                "data:image/jpeg;base64,"
-            ),
-            true
-        );
+        assert.equal(form.get("name"), "categories.jpg");
+        assert.equal(form.get("key"), null);
     });
 
     it("rejects untrusted provider URLs", async () => {
-        for (const secureUrl of [
+        for (const url of [
             "https://evil.example/image.jpg",
-            "http://res.cloudinary.com/test-cloud/image.jpg",
-            "https://res.cloudinary.com/another-cloud/image.jpg",
+            "http://i.ibb.co/w04Prt6/image.jpg",
+            "https://ibb.co/2ndCYJK",
+            "https://i.ibb.co.evil.example/image.jpg",
         ]) {
             const { fetchImpl } = createFetchStub(async () =>
-                jsonResponse({ ...validCloudinaryResponse, secure_url: secureUrl })
+                jsonResponse({
+                    ...validImgBbResponse,
+                    data: { ...validImgBbResponse.data, url },
+                })
             );
 
             await assert.rejects(
-                uploadImageToCloudinary(
+                uploadImageToImgBb(
                     { image, folder: "ecocycle/categories" },
                     fetchImpl
                 ),
@@ -241,13 +233,13 @@ describe("Cloudinary upload", () => {
         }
     });
 
-    it("maps provider failures safely", async () => {
+    it("maps provider failures safely without leaking credentials or provider errors", async () => {
         const rateLimited = createFetchStub(async () =>
-            jsonResponse({}, 429)
+            jsonResponse({ status: 429, error: { message: "rate limit" } }, 429)
         );
 
         await assert.rejects(
-            uploadImageToCloudinary(
+            uploadImageToImgBb(
                 { image, folder: "ecocycle/categories" },
                 rateLimited.fetchImpl
             ),
@@ -255,24 +247,36 @@ describe("Cloudinary upload", () => {
         );
 
         const providerError = createFetchStub(async () =>
-            jsonResponse({ error: { message: "invalid credentials" } }, 401)
+            jsonResponse(
+                { status: 400, error: { code: 100, message: "invalid api key" } },
+                400
+            )
         );
 
         await assert.rejects(
-            uploadImageToCloudinary(
+            uploadImageToImgBb(
                 { image, folder: "ecocycle/categories" },
                 providerError.fetchImpl
             ),
             (error: unknown) => {
                 assert.ok(error instanceof AppError);
                 assert.equal(error.statusCode, 502);
-                assert.equal(error.message.includes(API_SECRET), false);
-                assert.equal(
-                    error.message.includes("invalid credentials"),
-                    false
-                );
+                assert.equal(error.message.includes(API_KEY), false);
+                assert.equal(error.message.includes("invalid api key"), false);
                 return true;
             }
+        );
+
+        const successFalse = createFetchStub(async () =>
+            jsonResponse({ success: false, status: 200, error: { message: "bad" } })
+        );
+
+        await assert.rejects(
+            uploadImageToImgBb(
+                { image, folder: "ecocycle/categories" },
+                successFalse.fetchImpl
+            ),
+            expectAppError(502)
         );
 
         const timeout = createFetchStub(async () => {
@@ -280,11 +284,23 @@ describe("Cloudinary upload", () => {
         });
 
         await assert.rejects(
-            uploadImageToCloudinary(
+            uploadImageToImgBb(
                 { image, folder: "ecocycle/categories" },
                 timeout.fetchImpl
             ),
             expectAppError(504)
+        );
+
+        const networkFailure = createFetchStub(async () => {
+            throw new Error("ECONNREFUSED");
+        });
+
+        await assert.rejects(
+            uploadImageToImgBb(
+                { image, folder: "ecocycle/categories" },
+                networkFailure.fetchImpl
+            ),
+            expectAppError(502)
         );
 
         const malformed = createFetchStub(
@@ -292,7 +308,7 @@ describe("Cloudinary upload", () => {
         );
 
         await assert.rejects(
-            uploadImageToCloudinary(
+            uploadImageToImgBb(
                 { image, folder: "ecocycle/categories" },
                 malformed.fetchImpl
             ),
@@ -300,9 +316,11 @@ describe("Cloudinary upload", () => {
         );
     });
 
-    it("fails safely when Cloudinary is not configured", async () => {
-        const original = process.env.CLOUDINARY_API_KEY;
-        delete process.env.CLOUDINARY_API_KEY;
+    it("fails safely when IMGBB_API_KEY is missing or invalid timeout is set", async () => {
+        const originalKey = process.env.IMGBB_API_KEY;
+        const originalTimeout = process.env.IMGBB_TIMEOUT_MS;
+        delete process.env.IMGBB_API_KEY;
+        delete process.env.IMGBB_TIMEOUT_MS;
 
         try {
             const { fetchImpl, calls } = createFetchStub(async () => {
@@ -310,7 +328,20 @@ describe("Cloudinary upload", () => {
             });
 
             await assert.rejects(
-                uploadImageToCloudinary(
+                uploadImageToImgBb(
+                    { image, folder: "ecocycle/categories" },
+                    fetchImpl
+                ),
+                expectAppError(503)
+            );
+
+            assert.equal(calls.length, 0);
+
+            process.env.IMGBB_API_KEY = API_KEY;
+            process.env.IMGBB_TIMEOUT_MS = "not-a-number";
+
+            await assert.rejects(
+                uploadImageToImgBb(
                     { image, folder: "ecocycle/categories" },
                     fetchImpl
                 ),
@@ -319,7 +350,12 @@ describe("Cloudinary upload", () => {
 
             assert.equal(calls.length, 0);
         } finally {
-            process.env.CLOUDINARY_API_KEY = original ?? API_KEY;
+            process.env.IMGBB_API_KEY = originalKey ?? API_KEY;
+            if (originalTimeout === undefined) {
+                delete process.env.IMGBB_TIMEOUT_MS;
+            } else {
+                process.env.IMGBB_TIMEOUT_MS = originalTimeout;
+            }
         }
     });
 });
@@ -329,6 +365,9 @@ describe("upload folder scoping", () => {
 
     const noopRecorder = async () => {};
 
+    // Legacy Cloudinary-hosted URL preserved as backward-compatibility fixture.
+    const legacyUrl = "https://res.cloudinary.com/test-cloud/x.jpg";
+
     it("separates category images and records the Admin owner", async () => {
         const adminId = new Types.ObjectId().toString();
         let folder = "";
@@ -336,7 +375,7 @@ describe("upload folder scoping", () => {
 
         const uploader: ImageUploader = async (input) => {
             folder = input.folder;
-            return { url: "https://res.cloudinary.com/test-cloud/x.jpg", width: null, height: null, format: null };
+            return { url: legacyUrl, width: null, height: null, format: null };
         };
 
         await uploadCategoryImage(adminId, image, uploader, async (input) => {
@@ -355,7 +394,7 @@ describe("upload folder scoping", () => {
 
         const uploader: ImageUploader = async (input) => {
             folder = input.folder;
-            return { url: "https://res.cloudinary.com/test-cloud/x.jpg", width: null, height: null, format: null };
+            return { url: legacyUrl, width: null, height: null, format: null };
         };
 
         await uploadWasteImage(customerId, image, uploader, async (input) => {

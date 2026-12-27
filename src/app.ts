@@ -63,7 +63,7 @@ app.use("/api/areas", serviceAreaRoutes);
 // Public AI Waste Management Assistant (no database access)
 app.use("/api/ai", aiRoutes);
 
-// Authenticated image uploads (Cloudinary)
+// Authenticated image uploads (ImgBB)
 app.use("/api/uploads", uploadRoutes);
 
 // Customer collection request creation
