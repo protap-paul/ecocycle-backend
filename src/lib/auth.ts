@@ -68,6 +68,15 @@ export const auth = betterAuth({
     // origin is trusted, preventing open redirects through OAuth state.
     trustedOrigins: [clientURL],
 
+    // Allow cross-origin session cookies between Vercel frontend and backend
+    // deployments over HTTPS while keeping local HTTP development working.
+    advanced: {
+        defaultCookieAttributes: {
+            sameSite: authURL.startsWith("https://") ? "none" : "lax",
+            secure: authURL.startsWith("https://"),
+        },
+    },
+
     onAPIError: {
         errorURL: `${clientURL}/auth/callback`,
     },

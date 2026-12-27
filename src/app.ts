@@ -35,6 +35,9 @@ const CLIENT_URL =
 // Hide Express technology information
 app.disable("x-powered-by");
 
+// Trust Vercel's reverse proxy headers (HTTPS & client IP)
+app.set("trust proxy", 1);
+
 // Global middlewares
 app.use(
     cors({
