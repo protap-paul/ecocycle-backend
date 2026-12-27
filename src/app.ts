@@ -1,6 +1,9 @@
 
+import type {} from "./types/express.js";
 import express, { type Application } from "express";
 import cors from "cors";
+import connectDB from "./config/database.js";
+import { connectAuthDB } from "./config/auth-database.js";
 import globalErrorHandler from "./middleware/globalErrorHandler.js";
 import { createInMemoryRateLimiter } from "./middleware/rateLimit.js";
 import wasteCategoryRoutes from "./routes/waste-category.routes.js";
@@ -57,6 +60,21 @@ const paymentRateLimit = createInMemoryRateLimiter({
     windowMs: 15 * 60 * 1000,
     max: 30,
     message: "Too many payment requests. Please try again later.",
+});
+
+// Ensure MongoDB connections are initialized in serverless environments
+app.use(async (req, _res, next) => {
+    if (req.path === "/api/health") {
+        next();
+        return;
+    }
+
+    try {
+        await Promise.all([connectDB(), connectAuthDB()]);
+        next();
+    } catch (error) {
+        next(error);
+    }
 });
 
 // Better Auth handler

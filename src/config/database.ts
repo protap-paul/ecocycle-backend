@@ -1,7 +1,13 @@
 
 import mongoose from "mongoose";
 
+let connectionPromise: Promise<typeof mongoose> | null = null;
+
 const connectDB = async (): Promise<void> => {
+    if (mongoose.connection.readyState === 1) {
+        return;
+    }
+
     const mongoURI = process.env.MONGODB_URI;
 
     if (!mongoURI) {
@@ -11,10 +17,13 @@ const connectDB = async (): Promise<void> => {
     }
 
     try {
-        await mongoose.connect(mongoURI);
+        if (!connectionPromise) {
+            connectionPromise = mongoose.connect(mongoURI);
+        }
 
-        console.log("MongoDB connected successfully");
+        await connectionPromise;
     } catch (error) {
+        connectionPromise = null;
         console.error("MongoDB connection failed:", error);
         throw error;
     }
