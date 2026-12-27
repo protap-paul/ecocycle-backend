@@ -4,6 +4,7 @@ import * as collectionRequestService from "../services/collection-request.servic
 
 import {
     approveCollectionRequestSchema,
+    cancelCollectionRequestSchema,
     listCollectionRequestsQuerySchema,
     reassignCollectionRequestSchema,
     rejectCollectionRequestSchema,
@@ -205,6 +206,52 @@ export const rejectCollectionRequest: RequestHandler = async (
         res.status(200).json({
             success: true,
             message: "Collection request rejected successfully.",
+            data: result.request,
+            notificationsCreated: result.notificationsCreated,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// POST /api/admin/requests/:id/cancel
+export const cancelCollectionRequest: RequestHandler = async (
+    req,
+    res,
+    next
+) => {
+    try {
+        if (!req.user) {
+            res.status(401).json({
+                success: false,
+                message: "Authentication is required.",
+            });
+            return;
+        }
+
+        const validationResult = cancelCollectionRequestSchema.safeParse(
+            req.body ?? {}
+        );
+
+        if (!validationResult.success) {
+            res.status(400).json({
+                success: false,
+                message: "Invalid cancellation information.",
+                errors: validationResult.error.issues,
+            });
+            return;
+        }
+
+        const result =
+            await collectionRequestService.cancelAdminCollectionRequest(
+                getRequestId(req),
+                req.user.id,
+                validationResult.data.reason
+            );
+
+        res.status(200).json({
+            success: true,
+            message: "Collection request cancelled successfully.",
             data: result.request,
             notificationsCreated: result.notificationsCreated,
         });

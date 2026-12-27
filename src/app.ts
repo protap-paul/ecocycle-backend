@@ -2,6 +2,7 @@
 import express, { type Application } from "express";
 import cors from "cors";
 import globalErrorHandler from "./middleware/globalErrorHandler.js";
+import { createInMemoryRateLimiter } from "./middleware/rateLimit.js";
 import wasteCategoryRoutes from "./routes/waste-category.routes.js";
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./lib/auth.js";
@@ -39,9 +40,28 @@ app.use(
     })
 );
 
+// Per-IP hardening for expensive or credential-handling endpoints.
+// Process-local by design; production multi-instance deployments should also
+// place a shared rate limiter in front of the API.
+const authRateLimit = createInMemoryRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 120,
+    message: "Too many authentication attempts. Please try again later.",
+});
+const uploadRateLimit = createInMemoryRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 40,
+    message: "Too many image uploads. Please try again later.",
+});
+const paymentRateLimit = createInMemoryRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+    message: "Too many payment requests. Please try again later.",
+});
+
 // Better Auth handler
 // Must be registered before body-parsing middleware
-app.all("/api/auth/*splat", toNodeHandler(auth));
+app.all("/api/auth/*splat", authRateLimit, toNodeHandler(auth));
 
 // Parse incoming request bodies with size limits
 app.use(express.json({ limit: "1mb" }));
@@ -64,7 +84,7 @@ app.use("/api/areas", serviceAreaRoutes);
 app.use("/api/ai", aiRoutes);
 
 // Authenticated image uploads (ImgBB)
-app.use("/api/uploads", uploadRoutes);
+app.use("/api/uploads", uploadRateLimit, uploadRoutes);
 
 // Customer collection request creation
 app.use("/api/requests", collectionRequestRoutes);
@@ -74,7 +94,7 @@ app.use("/api/requests", collectionRequestRoutes);
 app.use("/api/payments/callback", paymentCallbackRoutes);
 
 // Customer payment initiation (identity always comes from the JWT)
-app.use("/api/payments", paymentRoutes);
+app.use("/api/payments", paymentRateLimit, paymentRoutes);
 
 // Protected Operator routes (dashboard + request foundation)
 app.use("/api/operator", operatorRoutes);

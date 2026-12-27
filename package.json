@@ -8,7 +8,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/payment-unit.test.ts tests/payment-callback-controller.test.ts tests/recycling-unit.test.ts tests/ai-unit.test.ts tests/ai-rate-limit.test.ts tests/upload-unit.test.ts tests/google-oauth.test.ts",
+    "test": "tsx --test tests/payment-unit.test.ts tests/payment-callback-controller.test.ts tests/recycling-unit.test.ts tests/ai-unit.test.ts tests/ai-rate-limit.test.ts tests/upload-unit.test.ts tests/google-oauth.test.ts tests/password-change-unit.test.ts",
     "test:payment:db": "tsx --test tests/payment-db.test.ts && tsx --test tests/payment-callback-db.test.ts && tsx --test tests/payment-confirmation-db.test.ts && tsx --test tests/payment-history-db.test.ts",
     "test:recycling:db": "tsx --test tests/recycling-db.test.ts",
     "test:collection:db": "tsx --test tests/collection-workflow-db.test.ts",
@@ -18,6 +18,7 @@
     "test:recycling:dashboard:db": "tsx --test tests/dashboard-recycling-db.test.ts",
     "test:recycling:center:db": "tsx --test tests/recycling-center-db.test.ts",
     "test:analytics:db": "tsx --test tests/analytics-db.test.ts",
+    "test:auth:db": "tsx --test tests/auth-security-db.test.ts",
     "seed:categories": "tsx src/scripts/seed-waste-categories.ts",
     "seed:admin": "tsx src/scripts/seed-admin.ts"
   },

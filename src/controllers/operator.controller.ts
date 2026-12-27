@@ -1,7 +1,9 @@
 import type { Request, RequestHandler } from "express";
 
 import * as operatorService from "../services/operator.service.js";
+import { auth } from "../lib/auth.js";
 
+import { passwordChangeBodySchema } from "../validators/password-change.validator.js";
 import {
     createOperatorSchema,
     listOperatorsQuerySchema,
@@ -237,6 +239,9 @@ export const deleteOperator: RequestHandler = async (
 };
 
 // POST /api/me/password-changed
+// Verifies the current password through Better Auth before clearing the
+// temporary-password flag. The JWT alone must never be enough to bypass the
+// enforced password reset on Admin-created Operator accounts.
 export const markPasswordChanged: RequestHandler = async (
     req,
     res,
@@ -251,11 +256,57 @@ export const markPasswordChanged: RequestHandler = async (
             return;
         }
 
+        const parsed = passwordChangeBodySchema.safeParse(req.body);
+
+        if (!parsed.success) {
+            res.status(400).json({
+                success: false,
+                message:
+                    "Provide a valid current password and a different new password (8-128 characters).",
+            });
+            return;
+        }
+
+        let changed;
+
+        try {
+            changed = await auth.api.changePassword({
+                body: {
+                    currentPassword: parsed.data.currentPassword,
+                    newPassword: parsed.data.newPassword,
+                    revokeOtherSessions: true,
+                },
+                headers: new Headers(
+                    Object.entries(req.headers)
+                        .filter(
+                            (entry): entry is [string, string] =>
+                                typeof entry[1] === "string"
+                        )
+                        .map(([key, value]) => [key, value])
+                ),
+            });
+        } catch {
+            res.status(400).json({
+                success: false,
+                message:
+                    "Unable to verify your current password. Please check your credentials and try again.",
+            });
+            return;
+        }
+
+        if (!changed?.user || changed.user.id !== req.user.id) {
+            res.status(401).json({
+                success: false,
+                message: "Password change could not be verified for this account.",
+            });
+            return;
+        }
+
         await operatorService.markPasswordChanged(req.user.id);
 
         res.status(200).json({
             success: true,
-            message: "Password change recorded successfully.",
+            message: "Password changed successfully.",
         });
     } catch (error) {
         next(error);

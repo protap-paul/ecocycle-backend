@@ -5,6 +5,7 @@ import requireRole from "../middleware/requireRole.js";
 
 import {
     approveCollectionRequest,
+    cancelCollectionRequest,
     deleteCollectionRequest,
     getCollectionRequestById,
     listCollectionRequests,
@@ -31,6 +32,9 @@ router.post("/:id/reassign", reassignCollectionRequest);
 
 // POST: Reject a request before collection starts
 router.post("/:id/reject", rejectCollectionRequest);
+
+// POST: Admin cancellation before collection starts
+router.post("/:id/cancel", cancelCollectionRequest);
 
 // DELETE: Remove a request only when no collection/payment/audit records exist
 router.delete("/:id", deleteCollectionRequest);

@@ -1715,6 +1715,137 @@ export const cancelCustomerCollectionRequest = async (
     });
 };
 
+// Admin may also cancel a request before collection starts (Assignment 10 §6.3).
+export const cancelAdminCollectionRequest = async (
+    adminId: string,
+    requestId: string,
+    reason?: string
+): Promise<CollectionRequestWorkflowResult> => {
+    const adminObjectId = parseUserId(adminId, "admin");
+    const requestObjectId = parseRequestId(requestId);
+    const normalizedReason = reason?.trim() || null;
+
+    return runInTransaction(async (session) => {
+        const request = await CollectionRequestModel.findOne(
+            { _id: requestObjectId },
+            null,
+            sessionOptions(session)
+        ).lean<CollectionRequest>();
+
+        if (!request) {
+            throw new AppError("Collection request not found.", 404);
+        }
+
+        if (request.status === "CANCELLED") {
+            throw new AppError(
+                "This collection request has already been cancelled.",
+                409
+            );
+        }
+
+        if (COLLECTION_STARTED_STATUSES.includes(request.status)) {
+            throw new AppError(
+                "A collection request cannot be cancelled after collection has started.",
+                409
+            );
+        }
+
+        if (!CANCELLABLE_STATUSES.includes(request.status)) {
+            throw new AppError(
+                `A collection request cannot be cancelled while its status is ${request.status}.`,
+                409
+            );
+        }
+
+        const cancelledAt = new Date();
+
+        const updatedRequest = await CollectionRequestModel.findOneAndUpdate(
+            {
+                _id: requestObjectId,
+                status: { $in: CANCELLABLE_STATUSES },
+            },
+            {
+                $set: {
+                    status: "CANCELLED",
+                },
+                $push: {
+                    timeline: {
+                        status: "CANCELLED",
+                        message: normalizedReason
+                            ? `Request cancelled by Admin. Reason: ${normalizedReason.slice(0, 300)}`
+                            : "Request cancelled by Admin.",
+                        actorRole: "admin",
+                        actorId: adminObjectId.toString(),
+                        createdAt: cancelledAt,
+                    },
+                },
+            },
+            { new: true, ...sessionOptions(session) }
+        ).lean<CollectionRequest>();
+
+        if (!updatedRequest) {
+            throw new AppError(
+                "The request changed while it was being cancelled. Please reload and try again.",
+                409
+            );
+        }
+
+        const adminRecipients = await getAdminRecipients(null, session);
+
+        const notificationMessage = normalizedReason
+            ? `Your collection request ${request.requestNumber} was cancelled by Admin. Reason: ${normalizedReason.slice(0, 300)}`
+            : `Your collection request ${request.requestNumber} was cancelled by Admin.`;
+
+        const notifications: CreateNotificationInput[] = [
+            buildAssignmentNotifications({
+                request,
+                type: "REQUEST_CANCELLED",
+                title: "Pickup request cancelled",
+                message: notificationMessage,
+                recipientUserId: request.customerId,
+                recipientRole: "customer",
+                eventTimestamp: cancelledAt,
+            }),
+            ...(request.operatorId
+                ? [
+                      buildAssignmentNotifications({
+                          request,
+                          type: "REQUEST_CANCELLED",
+                          title: "Assigned request cancelled",
+                          message: `Collection request ${request.requestNumber} assigned to you was cancelled by Admin.`,
+                          recipientUserId: request.operatorId,
+                          recipientRole: "operator",
+                          eventTimestamp: cancelledAt,
+                      }),
+                  ]
+                : []),
+            ...adminRecipients
+                .filter((adminUserId) => adminUserId.toString() !== adminObjectId.toString())
+                .map((adminUserId) =>
+                    buildAssignmentNotifications({
+                        request,
+                        type: "REQUEST_CANCELLED",
+                        title: "Collection request cancelled",
+                        message: `${request.requestNumber} was cancelled by Admin.`,
+                        recipientUserId: adminUserId,
+                        recipientRole: "admin",
+                        eventTimestamp: cancelledAt,
+                    })
+                ),
+        ];
+
+        const notificationsCreated = await createNotifications(
+            notifications,
+            session
+        );
+
+        return {
+            request: toDetails(updatedRequest),
+            notificationsCreated,
+        };
+    });
+};
+
 const toOperatorAssignedRequestListItem = (
     request: CollectionRequest
 ): OperatorAssignedRequestListItem => ({

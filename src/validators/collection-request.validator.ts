@@ -99,6 +99,22 @@ export type RejectCollectionRequestInput = z.infer<
     typeof rejectCollectionRequestSchema
 >;
 
+// Admin cancellation accepts an optional reason; no client-controlled status.
+export const cancelCollectionRequestSchema = z
+    .object({
+        reason: z
+            .string()
+            .trim()
+            .min(5, "Cancellation reason must be at least 5 characters.")
+            .max(500, "Cancellation reason cannot exceed 500 characters.")
+            .optional(),
+    })
+    .strict();
+
+export type CancelCollectionRequestInput = z.infer<
+    typeof cancelCollectionRequestSchema
+>;
+
 const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
 
 // Start of the current day in the platform's Asia/Dhaka timezone.
