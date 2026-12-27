@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
+import type { Filter } from "mongodb";
 import { jwt } from "better-auth/plugins";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 
@@ -7,6 +8,7 @@ import {
     authDatabase,
     authMongoClient,
 } from "../config/auth-database.js";
+import { resolveGoogleProvider } from "./google-oauth.js";
 
 // Safely read the email field from an untyped request body
 const getEmailFromBody = (body: unknown): string | null => {
@@ -47,20 +49,92 @@ if (!clientURL) {
     );
 }
 
+const googleProvider = resolveGoogleProvider(process.env);
+
+if (!googleProvider) {
+    console.warn(
+        "[EcoCycle] Google OAuth is not configured. Set GOOGLE_CLIENT_ID and " +
+            "GOOGLE_CLIENT_SECRET in backend/.env to enable Google sign-in."
+    );
+}
+
 export const auth = betterAuth({
     appName: "EcoCycle",
 
     baseURL: authURL,
     secret: authSecret,
 
+    // Keep callback/error URL validation strict: only the configured frontend
+    // origin is trusted, preventing open redirects through OAuth state.
     trustedOrigins: [clientURL],
+
+    onAPIError: {
+        errorURL: `${clientURL}/auth/callback`,
+    },
 
     database: mongodbAdapter(authDatabase, {
         client: authMongoClient,
     }),
 
+    socialProviders: googleProvider ? { google: googleProvider } : {},
+
+    account: {
+        accountLinking: {
+            enabled: true,
+            // Google's `email_verified` claim is a trusted email ownership
+            // signal, so an existing EcoCycle account with the same verified
+            // email can be linked without creating a duplicate account.
+            trustedProviders: ["google"],
+            // Local email/password accounts do not go through an email
+            // verification flow; rely on Google's verified email instead.
+            requireLocalEmailVerified: false,
+            allowDifferentEmails: false,
+            // Never let a provider profile overwrite existing user fields.
+            updateUserInfoOnLink: false,
+        },
+    },
+
     emailAndPassword: {
         enabled: true,
+    },
+
+    databaseHooks: {
+        user: {
+            create: {
+                before: async () => {
+                    // Defense in depth: every newly created account (including
+                    // Google OAuth sign-ups) starts as an active Customer.
+                    // Privileged roles can only be assigned server-side by Admin
+                    // operator management, never through OAuth or client input.
+                    return {
+                        data: {
+                            role: "customer",
+                            isActive: true,
+                            mustChangePassword: false,
+                        },
+                    };
+                },
+            },
+        },
+        session: {
+            create: {
+                before: async (session) => {
+                    const user = await authDatabase
+                        .collection("user")
+                        .findOne(
+                            // Better Auth stores user `_id` as a string.
+                            {
+                                _id: String(session.userId),
+                            } as unknown as Filter<Record<string, unknown>>,
+                            { projection: { isActive: 1 } }
+                        );
+
+                    // Block deactivated accounts across every sign-in method,
+                    // including Google OAuth.
+                    return user?.isActive !== false;
+                },
+            },
+        },
     },
 
     user: {
@@ -72,9 +146,11 @@ export const auth = betterAuth({
                 input: false,
             },
 
+            // Google does not provide a phone number. Email/password
+            // registration still requires and collects it in the frontend.
             phoneNumber: {
                 type: "string",
-                required: true,
+                required: false,
                 input: true,
             },
 
